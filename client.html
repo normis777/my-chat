@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chat</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body { font-family: system-ui, sans-serif; background: #0f0f1e; color: #e8e8f0; font-size: 14px; }
+  #join-screen { display: flex; align-items: center; justify-content: center; height: 100vh; flex-direction: column; gap: 16px; padding: 20px; }
+  #join-screen h1 { font-size: 32px; margin-bottom: 16px; }
+  #join-screen input { width: 100%; max-width: 280px; padding: 12px 16px; background: #1e1e30; color: #e8e8f0; border: 1px solid #2a2a44; border-radius: 10px; font-size: 15px; outline: none; }
+  #join-screen input:focus { border-color: #667eea; }
+  #join-screen button { width: 100%; max-width: 280px; padding: 12px; background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
+  #join-screen button:disabled { opacity: 0.4; }
+  #chat-screen { display: flex; flex-direction: column; height: 100vh; }
+  #header { padding: 14px 20px; background: #12121f; border-bottom: 1px solid #1e1e30; display: flex; justify-content: space-between; align-items: center; }
+  #header .room { font-weight: 700; font-size: 16px; }
+  #header .status { font-size: 12px; color: #7a7a9a; margin-top: 2px; }
+  #messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 78%; padding: 8px 14px; border-radius: 16px; line-height: 1.4; word-wrap: break-word; }
+  .msg.mine { align-self: flex-end; background: linear-gradient(135deg, #667eea, #764ba2); border-bottom-right-radius: 4px; }
+  .msg.other { align-self: flex-start; background: #1e1e30; border-bottom-left-radius: 4px; }
+  .msg .name { font-size: 11px; color: #88aaff; margin-bottom: 2px; font-weight: 600; }
+  .msg .time { font-size: 10px; opacity: 0.6; margin-top: 2px; text-align: right; }
+  .system { align-self: center; font-size: 12px; color: #5a5a7a; padding: 4px 10px; }
+  #typing { padding: 0 20px 8px; font-size: 12px; color: #667eea; font-style: italic; min-height: 20px; }
+  #composer { padding: 14px 20px; background: #12121f; border-top: 1px solid #1e1e30; display: flex; gap: 8px; }
+  #msg-input { flex: 1; padding: 10px 16px; background: #1e1e30; color: #e8e8f0; border: none; border-radius: 20px; font-size: 14px; outline: none; min-width: 0; }
+  #send-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; font-size: 16px; cursor: pointer; flex-shrink: 0; }
+  #send-btn:disabled { opacity: 0.4; }
+</style>
+</head>
+<body>
+
+<div id="join-screen">
+  <h1>💬 chat</h1>
+  <input id="name-input" placeholder="Ваше имя" maxlength="20" autocomplete="off">
+  <input id="room-input" placeholder="Код комнаты" maxlength="20" value="test" autocomplete="off">
+  <button id="join-btn" disabled>Войти</button>
+</div>
+
+<div id="chat-screen" style="display:none">
+  <div id="header">
+    <div>
+      <div class="room" id="room-display"></div>
+      <div class="status" id="members-display"></div>
+    </div>
+  </div>
+  <div id="messages"></div>
+  <div id="typing"></div>
+  <div id="composer">
+    <input id="msg-input" placeholder="Сообщение..." maxlength="2000" autocomplete="off">
+    <button id="send-btn" disabled>→</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+let ws = null;
+let myId = null;
+let myName = null;
+let myRoom = null;
+let typingTimeout = null;
+let lastTypingSent = 0;
+
+const $ = id => document.getElementById(id);
+
+function setJoinEnabled() {
+  $('join-btn').disabled = !$('name-input').value.trim() || !$('room-input').value.trim();
+}
+$('name-input').addEventListener('input', setJoinEnabled);
+$('room-input').addEventListener('input', setJoinEnabled);
+
+$('join-btn').addEventListener('click', () => {
+  const name = $('name-input').value.trim();
+  const room = $('room-input').value.trim().toLowerCase();
+  if (!name || !room) return;
+  myName = name;
+  myRoom = room;
+  connect();
+});
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  ws = new WebSocket(proto + location.host);
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ type: 'join', name: myName, room: myRoom }));
+  };
+
+  ws.onmessage = e => {
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    handleMessage(msg);
+  };
+
+  ws.onclose = () => {
+    appendSystem('Соединение потеряно. Переподключаюсь...');
+    setTimeout(connect, 2000);
+  };
+}
+
+function handleMessage(msg) {
+  if (msg.type === 'welcome') {
+    myId = msg.id;
+    $('join-screen').style.display = 'none';
+    $('chat-screen').style.display = 'flex';
+    $('room-display').textContent = '# ' + myRoom;
+    $('messages').innerHTML = '';
+    $('msg-input').focus();
+    return;
+  }
+  if (msg.type === 'message') {
+    appendMessage(msg);
+  } else if (msg.type === 'system') {
+    appendSystem(msg.text);
+  } else if (msg.type === 'members') {
+    $('members-display').textContent = msg.count + ' в комнате';
+  } else if (msg.type === 'typing') {
+    showTyping(msg.name);
+  }
+}
+
+function appendMessage(msg) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + (msg.from === myId ? 'mine' : 'other');
+  if (msg.from !== myId) {
+    const nameEl = document.createElement('div');
+    nameEl.className = 'name';
+    nameEl.textContent = msg.name;
+    el.appendChild(nameEl);
+  }
+  const textEl = document.createElement('div');
+  textEl.textContent = msg.text;
+  el.appendChild(textEl);
+  const timeEl = document.createElement('div');
+  timeEl.className = 'time';
+  timeEl.textContent = formatTime(msg.ts);
+  el.appendChild(timeEl);
+
+  const box = $('messages');
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 100;
+  box.appendChild(el);
+  if (nearBottom) box.scrollTop = box.scrollHeight;
+  $('typing').textContent = '';
+}
+
+function appendSystem(text) {
+  const el = document.createElement('div');
+  el.className = 'system';
+  el.textContent = text;
+  const box = $('messages');
+  box.appendChild(el);
+  box.scrollTop = box.scrollHeight;
+}
+
+function showTyping(name) {
+  $('typing').textContent = name + ' печатает...';
+  clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => { $('typing').textContent = ''; }, 2500);
+}
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+$('msg-input').addEventListener('input', () => {
+  $('send-btn').disabled = !$('msg-input').value.trim();
+  const now = Date.now();
+  if (now - lastTypingSent > 1000 && ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'typing' }));
+    lastTypingSent = now;
+  }
+});
+
+$('msg-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); send(); }
+});
+$('send-btn').addEventListener('click', send);
+
+function send() {
+  const input = $('msg-input');
+  const text = input.value.trim();
+  if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: 'message', text }));
+  input.value = '';
+  $('send-btn').disabled = true;
+  input.focus();
+}
+</script>
+</body>
+</html>
