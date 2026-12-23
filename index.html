@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мой сайт</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #070714;
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  #bg { position: fixed; inset: 0; z-index: 0; }
+  .card {
+    position: relative;
+    z-index: 1;
+    width: min(92vw, 440px);
+    background: rgba(20, 20, 40, 0.72);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 24px;
+    padding: 28px 24px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  }
+  .avatar {
+    width: 84px; height: 84px;
+    margin: 0 auto 14px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 40px;
+    box-shadow: 0 0 25px rgba(102,126,234,0.6);
+  }
+  h1 { font-size: 24px; margin-bottom: 6px; }
+  .sub { color: #9aa0c0; font-size: 14px; margin-bottom: 20px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab {
+    flex: 1; padding: 10px;
+    border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.04);
+    color: #aaa; cursor: pointer; font-size: 13px;
+  }
+  .tab.active {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff; border-color: transparent; font-weight: 600;
+  }
+  .panel { display: none; font-size: 14px; line-height: 1.5; color: #d5d8ec; min-height: 70px; }
+  .panel.active { display: block; }
+  .btn {
+    margin-top: 18px; width: 100%; padding: 12px;
+    border-radius: 14px; border: none;
+    background: linear-gradient(135deg, #ff4d8d, #ff7a45);
+    color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
+  }
+  .btn:active { transform: scale(0.97); }
+  .counter { margin-top: 8px; font-size: 12px; color: #888; }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+
+<div class="card">
+  <div class="avatar">😎</div>
+  <h1 id="title">Привет, я тут!</h1>
+  <div class="sub">Мой личный сайт в интернете</div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showTab(0)">Обо мне</button>
+    <button class="tab" onclick="showTab(1)">Секрет</button>
+  </div>
+
+  <div class="panel active" id="p0">
+    Это мой первый настоящий сайт, который будет работать 24/7 в интернете. ⚡
+  </div>
+  <div class="panel" id="p1">
+    Ты нашёл секретную вкладку! 🎉 Нажимай кнопку ниже.
+  </div>
+
+  <button class="btn" onclick="boom()">Нажми меня!</button>
+  <div class="counter" id="counter">Нажатий: 0</div>
+</div>
+
+<script>
+  const canvas = document.getElementById('bg');
+  const ctx = canvas.getContext('2d');
+  let W, H, stars = [];
+  function resize() {
+    W = canvas.width = innerWidth;
+    H = canvas.height = innerHeight;
+  }
+  resize();
+  addEventListener('resize', resize);
+
+  for (let i = 0; i < 90; i++) {
+    stars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 2 + 0.5,
+      vx: (Math.random() - 0.5) * 0.4,
+      vy: (Math.random() - 0.5) * 0.4,
+      hue: 200 + Math.random() * 120
+    });
+  }
+
+  function draw() {
+    ctx.fillStyle = 'rgba(7,7,20,0.35)';
+    ctx.fillRect(0, 0, W, H);
+    for (const s of stars) {
+      s.x += s.vx; s.y += s.vy;
+      if (s.x < 0) s.x = W; if (s.x > W) s.x = 0;
+      if (s.y < 0) s.y = H; if (s.y > H) s.y = 0;
+      ctx.beginPath();
+      ctx.fillStyle = `hsla(${s.hue},90%,70%,0.8)`;
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+
+  function showTab(n) {
+    document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', i === n));
+    document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === n));
+  }
+
+  let clicks = 0;
+  const phrases = ['Ого, работает! 🚀', 'Ещё разок! ✨', 'Ты крутой! 🔥', 'Сайт живой! 💪', 'Продолжай! ⚡'];
+  function boom() {
+    clicks++;
+    document.getElementById('counter').textContent = 'Нажатий: ' + clicks;
+    document.getElementById('title').textContent = phrases[clicks % phrases.length];
+  }
+</script>
+</body>
+</html>
