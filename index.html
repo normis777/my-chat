@@ -35,7 +35,6 @@
   .icon-btn:active{transform:scale(.95)}
   .pool-badge{font-size:12px;color:var(--accent);background:rgba(255,255,255,.06);border:1px solid var(--border);padding:6px 9px;border-radius:10px;white-space:nowrap;font-weight:700}
 
-  /* Подпись разработчика */
   .credit{
     position:fixed;left:14px;bottom:16px;z-index:8;
     font-size:11.5px;font-weight:700;letter-spacing:.4px;
@@ -47,7 +46,6 @@
   }
   .credit span{color:var(--text)}
 
-  /* Боковая панель списка (десктоп) */
   #sidePanel{
     position:fixed;top:64px;left:14px;bottom:74px;width:56px;
     background:var(--panel);border:1px solid var(--border);border-radius:16px;
@@ -313,7 +311,9 @@ const state={
   settings:{accelMs:500,decelStartPct:45,decelMs:3200,volume:0.7,autoRemove:true,shake:true,sound:true},
   spinning:false,spinStart:0,spinDuration:0,winner:'',progress:0,
   wheelAngle:0,wheelSectors:[],wheelWinnerIdx:0,
-  beamBoost:0,shakeAmount:0,particles:[],floatShards:[],spikes:[]
+  beamBoost:0,shakeAmount:0,particles:[],floatShards:[],spikes:[],
+  wheelHover:0,
+  mouse:{x:-9999,y:-9999,px:-9999,py:-9999,vx:0,vy:0,active:false}
 };
 
 function saveState(){
@@ -406,54 +406,181 @@ function resizeCanvas(){
   ctx.setTransform(DPR,0,0,DPR,0,0);generateSpikes();
 }
 
-/* ШИПЫ: основания далеко за экраном с запасом, длинные, не обрываются */
+/* ШИПЫ: не уходят под колесо + акцентные углы (низ-лево и верх-право) */
 function generateSpikes(){
   state.spikes=[];
   const cx=W*0.5,cy=H*0.44;
-  const count=36;
-  for(let i=0;i<count;i++){
-    const t=i/(count-1);
-    let bx,by;
-    if(t<0.38){
-      // Левый борт (снизу вверх по левой стороне), база далеко за левым краем
-      const q=t/0.38;
-      bx=-W*(0.16+Math.random()*0.14);
-      by=H*(1.16-q*0.72+Math.random()*0.06);
-    }else{
-      // Нижний борт (слева направо), база далеко за нижним краем
-      const q=(t-0.38)/0.62;
-      bx=W*(-0.18+q*1.36);
-      by=H*(1.14+Math.random()*0.18);
-    }
+  const R=Math.min(W,H)*0.31;
+  const safeR=R+42; // кончики шипов не заходят под колесо
+
+  function pushSpike(bx,by,widthMin=36,widthMax=86,jitter=0.1){
     const dirX=cx-bx,dirY=cy-by;
-    // Угол поворота для вектора (0,-len), чтобы он смотрел в сторону ядра
-    const targetAng=Math.atan2(dirX,-dirY);
     const dist=Math.hypot(dirX,dirY);
-    const len=dist*(0.58+Math.random()*0.32)+220;
-    const width=42+Math.random()*72;
-    const angle=targetAng+(Math.random()-0.5)*0.12;
-    state.spikes.push({x:bx,y:by,angle,len,width,phase:Math.random()*Math.PI*2});
+    const maxReach=dist-safeR;
+    if(maxReach<60)return;
+    const targetAng=Math.atan2(dirX,-dirY);
+    const len=maxReach*(0.72+Math.random()*0.26);
+    const width=widthMin+Math.random()*(widthMax-widthMin);
+    const angle=targetAng+(Math.random()-0.5)*jitter;
+    state.spikes.push({x:bx,y:by,angle,len,width,phase:Math.random()*Math.PI*2,corner:false});
   }
 
+  // 1. Нижний борт (слева направо) — базы за нижним краем, не достают до колеса
+  const bottomCount=Math.max(10,Math.round(W/90));
+  for(let i=0;i<bottomCount;i++){
+    const t=i/(bottomCount-1);
+    const bx=W*(-0.12+t*1.24);
+    const by=H*(1.12+Math.random()*0.18);
+    pushSpike(bx,by,32,74,0.14);
+  }
+
+  // 2. Левый борт
+  const leftCount=Math.max(7,Math.round(H/130));
+  for(let i=0;i<leftCount;i++){
+    const t=i/(leftCount-1);
+    const bx=-W*(0.10+Math.random()*0.12);
+    const by=H*(0.25+t*0.95);
+    pushSpike(bx,by,34,78,0.14);
+  }
+
+  // 3. Верхний правый угол — крупные выразительные шипы (не заходят под колесо)
+  const trCount=9;
+  for(let i=0;i<trCount;i++){
+    const t=i/(trCount-1);
+    const bx=W*(0.78+t*0.36+Math.random()*0.04);
+    const by=-H*(0.08+Math.random()*0.22)+ (1-t)*H*0.18;
+    pushSpike(bx,by,46,105,0.18);
+  }
+  // Дополнительно с правого края к верху
+  for(let i=0;i<5;i++){
+    const bx=W*(1.06+Math.random()*0.14);
+    const by=H*(0.02+i*0.07);
+    pushSpike(bx,by,38,82,0.16);
+  }
+
+  // 4. Нижний левый угол — мощный акцент снизу-слева
+  for(let i=0;i<7;i++){
+    const bx=-W*(0.08+Math.random()*0.16);
+    const by=H*(0.72+i*0.055+Math.random()*0.04);
+    pushSpike(bx,by,48,110,0.18);
+  }
+
+  // 5. Лёгкий баланс по верхнему левому и нижнему правому краю (короче, снаружи)
+  for(let i=0;i<4;i++){
+    pushSpike(W*(0.05+i*0.06), -H*(0.10+Math.random()*0.10), 28,54,0.14);
+  }
+  for(let i=0;i<4;i++){
+    pushSpike(W*(0.88+i*0.06), H*(1.08+Math.random()*0.08), 28,54,0.14);
+  }
+
+  // 6. Плотное количество интерактивных частиц (падающие треугольники)
+  const shardCount=Math.max(65,Math.min(115,Math.round((W*H)/13000)));
   state.floatShards=[];
-  for(let i=0;i<28;i++)state.floatShards.push({
-    x:W*(0.3+Math.random()*0.65),y:H*Math.random(),size:6+Math.random()*14,
-    speed:20+Math.random()*45,angle:Math.random()*Math.PI*2,rot:(Math.random()-0.5)*2
-  });
+  for(let i=0;i<shardCount;i++){
+    state.floatShards.push({
+      x:Math.random()*W,
+      y:Math.random()*H,
+      size:5+Math.random()*12,
+      speed:22+Math.random()*55,
+      angle:Math.random()*Math.PI*2,
+      rot:(Math.random()-0.5)*1.8,
+      phase:Math.random()*Math.PI*2,
+      vx:0,vy:0,
+      flash:0
+    });
+  }
 }
 
 function getCorePos(){return{x:W*0.5,y:H*0.44}}
 
+function updateMouseInteraction(dt){
+  const m=state.mouse;
+  // Плавное затухание скорости курсора
+  m.vx*=Math.pow(0.05,dt);
+  m.vy*=Math.pow(0.05,dt);
+}
+
+function updateAndDrawShards(time,dt,th){
+  const m=state.mouse;
+  const interactR=145;
+
+  for(const sh of state.floatShards){
+    // Базовое падение + лёгкое покачивание (сохраняем прежний вайб)
+    sh.y+=(sh.speed*(0.4+state.beamBoost*1.5))*dt;
+    sh.x+=Math.sin(time*1.1+sh.phase)*14*dt;
+    sh.angle+=sh.rot*dt;
+
+    // Взаимодействие с курсором
+    const dx=sh.x-m.x, dy=sh.y-m.y;
+    const dist=Math.hypot(dx,dy);
+    if(m.active&&dist<interactR&&dist>0.01){
+      const nx=dx/dist, ny=dy/dist;
+      const force=1-dist/interactR;
+      const tx=-ny, ty=nx; // касательная
+      const side=m.vx*tx+m.vy*ty; // с какой стороны провели курсором
+      const sideDir=side>=0?1:-1;
+
+      // Отталкивание + увод в сторону в зависимости от направления свайпа
+      sh.vx+=(nx*260 + tx*sideDir*170 + tx*side*0.08)*force*dt;
+      sh.vy+=(ny*260 + ty*sideDir*170 + ty*side*0.08)*force*dt;
+      sh.flash=Math.min(1,sh.flash+force*1.4+dt*2);
+    }
+
+    // Применяем импульс и плавно возвращаем к обычному дрейфу
+    sh.x+=sh.vx*dt;
+    sh.y+=sh.vy*dt;
+    const damp=Math.pow(0.08,dt);
+    sh.vx*=damp;
+    sh.vy*=damp;
+    sh.flash=Math.max(0,sh.flash-dt*1.15);
+
+    // Заворачиваем наверх/по бокам
+    if(sh.y>H+30){sh.y=-30;sh.x=Math.random()*W;sh.vx=0;sh.vy=0;}
+    if(sh.x<-30)sh.x=W+30;
+    if(sh.x>W+30)sh.x=-30;
+
+    // Отрисовка
+    ctx.save();
+    ctx.translate(sh.x,sh.y);
+    ctx.rotate(sh.angle);
+
+    if(sh.flash>0.02){
+      ctx.shadowColor=th.accent2;
+      ctx.shadowBlur=26*sh.flash;
+      ctx.fillStyle=th.accent;
+      ctx.globalAlpha=0.75+0.25*sh.flash;
+    }else{
+      ctx.fillStyle=th.spike;
+      ctx.globalAlpha=0.92;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(0,-sh.size);
+    ctx.lineTo(sh.size*0.6,sh.size*0.7);
+    ctx.lineTo(-sh.size*0.6,sh.size*0.7);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.shadowBlur=0;
+    ctx.strokeStyle=sh.flash>0.02?th.accent2:th.spikeEdge;
+    ctx.lineWidth=sh.flash>0.02?1.6:0.85;
+    ctx.globalAlpha=sh.flash>0.02?(0.7+0.3*sh.flash):0.55;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawBackground(time,dt){
   const th=THEMES[state.theme],{x:cx,y:cy}=getCorePos();
   const R=Math.min(W,H)*0.31;
-  const sizeScale=Math.max(1,Math.min(3,Math.min(W,H)/380));
+  const glowScale=Math.max(1,Math.min(3.2,R/140));
 
   ctx.save();
   if(state.shakeAmount>0.01){
     ctx.translate((Math.random()-0.5)*state.shakeAmount,(Math.random()-0.5)*state.shakeAmount);
     state.shakeAmount*=0.9;
   }
+
   const bgGrad=ctx.createRadialGradient(cx,cy,40,cx,cy,Math.max(W,H)*0.9);
   bgGrad.addColorStop(0,'#121522');bgGrad.addColorStop(0.45,'#08090f');bgGrad.addColorStop(1,'#030305');
   ctx.fillStyle=bgGrad;ctx.fillRect(-20,-20,W+40,H+40);
@@ -470,7 +597,7 @@ function drawBackground(time,dt){
     }
   }
 
-  /* Луч и усиленное свечение (масштабируется под экран) */
+  /* Луч и свечение */
   ctx.save();ctx.globalCompositeOperation='lighter';
   const beamStartX=W*0.78,beamStartY=-H*0.18;
   const beamWidth=(95+state.beamBoost*85)*Math.max(0.9,Math.min(2.2,W/780));
@@ -499,7 +626,6 @@ function drawBackground(time,dt){
   ctx.lineTo(cx-beamWidth*0.1,cy);
   ctx.closePath();ctx.fill();
 
-  /* Большой блум в точке падения луча — теперь пропорционален радиусу колеса */
   const bloomR=R*(0.58+state.beamBoost*0.75)*pulse;
   const bloom=ctx.createRadialGradient(cx,cy,2,cx,cy,bloomR);
   bloom.addColorStop(0,'rgba(255,255,255,1)');
@@ -510,47 +636,39 @@ function drawBackground(time,dt){
   ctx.globalAlpha=Math.min(1,0.75+state.beamBoost*0.25);
   ctx.beginPath();ctx.arc(cx,cy,bloomR,0,Math.PI*2);ctx.fill();
 
-  /* Энергетический ореол вокруг колеса во время прокрутки */
-  if(state.beamBoost>0.05){
-    const haloR=R*(1.22+state.beamBoost*0.38);
+  if(state.beamBoost>0.05||state.wheelHover>0.05){
+    const haloR=R*(1.22+state.beamBoost*0.38+state.wheelHover*0.08);
     const halo=ctx.createRadialGradient(cx,cy,R*0.15,cx,cy,haloR);
     halo.addColorStop(0,'rgba(255,255,255,0)');
     halo.addColorStop(0.55,th.beamGlow);
     halo.addColorStop(0.8,th.beamGlow);
     halo.addColorStop(1,'rgba(0,0,0,0)');
     ctx.fillStyle=halo;
-    ctx.globalAlpha=Math.min(1,state.beamBoost*0.8);
+    ctx.globalAlpha=Math.min(1,state.beamBoost*0.8+state.wheelHover*0.25);
     ctx.beginPath();ctx.arc(cx,cy,haloR,0,Math.PI*2);ctx.fill();
   }
   ctx.restore();
 
-  /* Тёмная обсидиановая масса внизу и слева, чтобы шипы не висели в воздухе */
-  const bottomMass=ctx.createLinearGradient(0,H*0.55,0,H);
+  /* Тёмные массы по углам/краям */
+  const bottomMass=ctx.createLinearGradient(0,H*0.62,0,H);
   bottomMass.addColorStop(0,'rgba(4,5,9,0)');
-  bottomMass.addColorStop(1,'rgba(4,5,9,0.96)');
-  ctx.fillStyle=bottomMass;
-  ctx.fillRect(0,H*0.55,W,H*0.45);
+  bottomMass.addColorStop(1,'rgba(4,5,9,0.92)');
+  ctx.fillStyle=bottomMass;ctx.fillRect(0,H*0.62,W,H*0.38);
 
-  const leftMass=ctx.createLinearGradient(0,0,W*0.28,0);
-  leftMass.addColorStop(0,'rgba(4,5,9,0.85)');
+  const leftMass=ctx.createLinearGradient(0,0,W*0.24,0);
+  leftMass.addColorStop(0,'rgba(4,5,9,0.86)');
   leftMass.addColorStop(1,'rgba(4,5,9,0)');
-  ctx.fillStyle=leftMass;
-  ctx.fillRect(0,0,W*0.28,H);
+  ctx.fillStyle=leftMass;ctx.fillRect(0,0,W*0.24,H);
 
-  /* Летящие осколки */
-  for(const sh of state.floatShards){
-    sh.y+=(sh.speed*(0.4+state.beamBoost*1.5))*dt;
-    sh.angle+=sh.rot*dt;
-    if(sh.y>H+30){sh.y=-30;sh.x=W*(0.3+Math.random()*0.65)}
-    ctx.save();ctx.translate(sh.x,sh.y);ctx.rotate(sh.angle);
-    ctx.fillStyle=th.spike;ctx.strokeStyle=th.spikeEdge;ctx.lineWidth=0.9;
-    ctx.beginPath();ctx.moveTo(0,-sh.size);
-    ctx.lineTo(sh.size*0.6,sh.size*0.7);
-    ctx.lineTo(-sh.size*0.6,sh.size*0.7);
-    ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
-  }
+  const trMass=ctx.createRadialGradient(W,H,0,W,H,Math.min(W,H)*0.55);
+  trMass.addColorStop(0,'rgba(4,5,9,0.75)');
+  trMass.addColorStop(1,'rgba(4,5,9,0)');
+  ctx.fillStyle=trMass;ctx.fillRect(W*0.55,0,W*0.45,H*0.55);
 
-  /* Шипы: длинные, из-за экрана */
+  /* Интерактивные частицы-осколки */
+  updateAndDrawShards(time,dt,th);
+
+  /* Шипы (все снаружи колеса) */
   for(const sp of state.spikes){
     const vib=Math.sin(time*12+sp.phase)*state.beamBoost*2.2;
     ctx.save();ctx.translate(sp.x,sp.y);ctx.rotate(sp.angle+vib*0.005);
@@ -565,6 +683,7 @@ function drawBackground(time,dt){
     ctx.restore();
   }
 
+  /* Частицы выигрыша */
   for(let i=state.particles.length-1;i>=0;i--){
     const p=state.particles[i];
     p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=320*dt;p.life-=dt*1.15;
@@ -647,13 +766,16 @@ function prepareWheelSectors(winner){
 
 function drawWheel(){
   const th=THEMES[state.theme],{x:cx,y:cy}=getCorePos();
-  const R=Math.min(W,H)*0.31,innerR=R*0.18;
-  const glowScale=Math.max(1,Math.min(3.2,R/140));
+  const baseR=Math.min(W,H)*0.31;
+  const scale=1+state.wheelHover*0.055; // плавное увеличение при наведении
+  const R=baseR*scale;
+  const innerR=R*0.18;
+  const glowScale=Math.max(1,Math.min(3.2,baseR/140));
 
   ctx.save();ctx.translate(cx,cy);
   ctx.beginPath();ctx.arc(0,0,R+14,0,Math.PI*2);
   ctx.fillStyle='rgba(6,7,12,0.92)';ctx.fill();
-  ctx.lineWidth=2;ctx.strokeStyle=th.spikeEdge;ctx.globalAlpha=0.6;ctx.stroke();ctx.globalAlpha=1;
+  ctx.lineWidth=2;ctx.strokeStyle=th.spikeEdge;ctx.globalAlpha=0.6+state.wheelHover*0.35;ctx.stroke();ctx.globalAlpha=1;
 
   ctx.rotate(state.wheelAngle);
   let sectors=state.wheelSectors;
@@ -673,12 +795,11 @@ function drawWheel(){
     ctx.fillText(text,R-14,0);ctx.restore();
   }
 
-  /* Втулка с усиленным свечением на ПК */
   ctx.beginPath();ctx.arc(0,0,innerR+8,0,Math.PI*2);
   ctx.fillStyle='#05060a';ctx.fill();
   ctx.strokeStyle=th.accent;ctx.lineWidth=2.5;
   ctx.shadowColor=th.accent;
-  ctx.shadowBlur=(16+state.beamBoost*38)*glowScale;
+  ctx.shadowBlur=(16+state.beamBoost*38+state.wheelHover*18)*glowScale;
   ctx.stroke();
   ctx.shadowBlur=0;
 
@@ -689,32 +810,30 @@ function drawWheel(){
   coreGrad.addColorStop(1,th.accent);
   ctx.fillStyle=coreGrad;
   ctx.shadowColor=th.accent;
-  ctx.shadowBlur=(26+state.beamBoost*55)*glowScale;
+  ctx.shadowBlur=(26+state.beamBoost*55+state.wheelHover*22)*glowScale;
   ctx.fill();
   ctx.shadowBlur=0;
   ctx.restore();
 
-  /* Мощное свечение обода и втулки во время прокрутки (видно и на ПК) */
-  if(state.beamBoost>0.05){
+  if(state.beamBoost>0.05||state.wheelHover>0.05){
     ctx.save();
     ctx.translate(cx,cy);
     ctx.globalCompositeOperation='lighter';
-    ctx.globalAlpha=Math.min(1,state.beamBoost*0.95);
+    ctx.globalAlpha=Math.min(1,state.beamBoost*0.95+state.wheelHover*0.35);
     ctx.strokeStyle=th.accent;
-    ctx.lineWidth=3.5+state.beamBoost*9;
+    ctx.lineWidth=3.5+state.beamBoost*9+state.wheelHover*2;
     ctx.shadowColor=th.accent;
-    ctx.shadowBlur=42*glowScale*state.beamBoost;
+    ctx.shadowBlur=(42*state.beamBoost+20*state.wheelHover)*glowScale;
     ctx.beginPath();ctx.arc(0,0,R+14,0,Math.PI*2);ctx.stroke();
 
     ctx.strokeStyle=th.accent2;
     ctx.lineWidth=3;
     ctx.shadowColor=th.accent2;
-    ctx.shadowBlur=34*glowScale*state.beamBoost;
+    ctx.shadowBlur=(34*state.beamBoost+16*state.wheelHover)*glowScale;
     ctx.beginPath();ctx.arc(0,0,innerR+8,0,Math.PI*2);ctx.stroke();
     ctx.restore();
   }
 
-  /* Стрелка сверху */
   ctx.save();ctx.translate(cx,cy-R-10);
   ctx.beginPath();ctx.moveTo(0,28);ctx.lineTo(-16,-14);ctx.lineTo(16,-14);ctx.closePath();
   ctx.fillStyle=th.accent2;ctx.shadowColor=th.accent;
@@ -842,6 +961,16 @@ let lastTime=performance.now();
 function loop(now){
   const dt=Math.min(0.05,(now-lastTime)/1000);
   lastTime=now;const time=now/1000;
+  updateMouseInteraction(dt);
+
+  // Наведение на колесо -> плавное увеличение
+  const{cx:x0,y:cy0}=getCorePos();
+  const baseR=Math.min(W,H)*0.31;
+  const distToWheel=Math.hypot(state.mouse.x-x0,state.mouse.y-cy0);
+  const overlayOpen=!!document.querySelector('.overlay.show');
+  const hoverTarget=(state.mouse.active&&!overlayOpen&&distToWheel<baseR+22&&!state.spinning)?1:0;
+  state.wheelHover+=(hoverTarget-state.wheelHover)*Math.min(1,dt*10);
+
   if(!state.spinning&&state.beamBoost>0)state.beamBoost=Math.max(0,state.beamBoost-dt*1.5);
 
   if(state.spinning){
@@ -1032,6 +1161,19 @@ function bindSettingsUI(){
   document.getElementById('swSound').classList.toggle('on',s.sound);
   document.getElementById('soundBtn').classList.toggle('on',s.sound);
 }
+
+function updateMousePos(x,y,dt){
+  const m=state.mouse;
+  if(!m.active){
+    m.active=true;m.px=x;m.py=y;
+  }
+  const inv=dt>0.001?1/dt:60;
+  m.vx=(x-m.px)*inv;
+  m.vy=(y-m.py)*inv;
+  m.px=x;m.py=y;
+  m.x=x;m.y=y;
+}
+
 function initEvents(){
   document.getElementById('setAccel').addEventListener('input',e=>{
     state.settings.accelMs=+e.target.value;
@@ -1052,6 +1194,18 @@ function initEvents(){
 
   document.querySelectorAll('.pool-textarea').forEach(inp=>{
     inp.addEventListener('input',()=>syncWheelWithPreview());
+  });
+
+  window.addEventListener('mousemove',e=>{
+    updateMousePos(e.clientX,e.clientY,0.016);
+  });
+  window.addEventListener('touchmove',e=>{
+    if(e.touches&&e.touches[0]){
+      updateMousePos(e.touches[0].clientX,e.touches[0].clientY,0.016);
+    }
+  },{passive:true});
+  window.addEventListener('mouseleave',()=>{
+    state.mouse.x=-9999;state.mouse.y=-9999;state.mouse.active=false;
   });
 
   window.addEventListener('keydown',e=>{
