@@ -35,9 +35,21 @@
   .icon-btn:active{transform:scale(.95)}
   .pool-badge{font-size:12px;color:var(--accent);background:rgba(255,255,255,.06);border:1px solid var(--border);padding:6px 9px;border-radius:10px;white-space:nowrap;font-weight:700}
 
+  /* Подпись разработчика */
+  .credit{
+    position:fixed;left:14px;bottom:16px;z-index:8;
+    font-size:11.5px;font-weight:700;letter-spacing:.4px;
+    color:var(--accent);background:rgba(10,11,18,.72);
+    border:1px solid var(--border);border-radius:10px;
+    padding:6px 11px;backdrop-filter:blur(10px);
+    pointer-events:none;user-select:none;
+    box-shadow:0 4px 18px rgba(0,0,0,.45), 0 0 12px rgba(155,176,255,.15);
+  }
+  .credit span{color:var(--text)}
+
   /* Боковая панель списка (десктоп) */
   #sidePanel{
-    position:fixed;top:64px;left:14px;bottom:104px;width:56px;
+    position:fixed;top:64px;left:14px;bottom:74px;width:56px;
     background:var(--panel);border:1px solid var(--border);border-radius:16px;
     backdrop-filter:blur(14px);overflow:hidden;
     transition:width .22s ease;
@@ -176,6 +188,7 @@
     .brand small{display:none}
     .icon-btn span.txt{display:none}
     #resultToast{bottom:100px}
+    .credit{top:48px;left:14px;bottom:auto;font-size:10px;padding:4px 8px}
   }
   @media(min-width:781px){
     .mobile-only{display:none !important}
@@ -194,6 +207,8 @@
     <button class="icon-btn" onclick="openSheet('settingsSheet')">⚙️ <span class="txt">Настройки</span></button>
   </div>
 </header>
+
+<div class="credit">developed by <span>Амиль</span></div>
 
 <aside id="sidePanel">
   <div id="sideStrip">
@@ -286,10 +301,10 @@
 'use strict';
 
 const THEMES={
-  obsidian:{name:'Обсидиан (луч)',dot:'#ffffff',beamCore:'#ffffff',beamGlow:'rgba(190,210,255,0.85)',accent:'#9bb0ff',accent2:'#ffffff',sectorA:'#0b0d14',sectorB:'#121521',sectorText:'#f2f5ff',spike:'#090a0f',spikeEdge:'#aebeff'},
-  crimson:{name:'Алый разлом',dot:'#ff2a4b',beamCore:'#fff0f3',beamGlow:'rgba(255,42,75,0.85)',accent:'#ff4d6d',accent2:'#ffffff',sectorA:'#12060a',sectorB:'#1e0a11',sectorText:'#ffeef2',spike:'#0d0407',spikeEdge:'#ff4d6d'},
-  gold:{name:'Золотой луч',dot:'#ffd166',beamCore:'#fffbe6',beamGlow:'rgba(255,190,50,0.85)',accent:'#ffd166',accent2:'#fff8dc',sectorA:'#120f06',sectorB:'#1e180a',sectorText:'#fff6dc',spike:'#0d0a03',spikeEdge:'#ffd166'},
-  cyan:{name:'Ледяной осколок',dot:'#00f0ff',beamCore:'#eaffff',beamGlow:'rgba(0,240,255,0.85)',accent:'#5ce1e6',accent2:'#eaffff',sectorA:'#061214',sectorB:'#0a1e22',sectorText:'#eaffff',spike:'#030a0b',spikeEdge:'#5ce1e6'}
+  obsidian:{name:'Обсидиан (луч)',dot:'#ffffff',beamCore:'#ffffff',beamGlow:'rgba(190,210,255,0.9)',accent:'#9bb0ff',accent2:'#ffffff',sectorA:'#0b0d14',sectorB:'#121521',sectorText:'#f2f5ff',spike:'#090a0f',spikeEdge:'#aebeff'},
+  crimson:{name:'Алый разлом',dot:'#ff2a4b',beamCore:'#fff0f3',beamGlow:'rgba(255,42,75,0.9)',accent:'#ff4d6d',accent2:'#ffffff',sectorA:'#12060a',sectorB:'#1e0a11',sectorText:'#ffeef2',spike:'#0d0407',spikeEdge:'#ff4d6d'},
+  gold:{name:'Золотой луч',dot:'#ffd166',beamCore:'#fffbe6',beamGlow:'rgba(255,190,50,0.9)',accent:'#ffd166',accent2:'#fff8dc',sectorA:'#120f06',sectorB:'#1e180a',sectorText:'#fff6dc',spike:'#0d0a03',spikeEdge:'#ffd166'},
+  cyan:{name:'Ледяной осколок',dot:'#00f0ff',beamCore:'#eaffff',beamGlow:'rgba(0,240,255,0.9)',accent:'#5ce1e6',accent2:'#eaffff',sectorA:'#061214',sectorB:'#0a1e22',sectorText:'#eaffff',spike:'#030a0b',spikeEdge:'#5ce1e6'}
 };
 const STORAGE_KEY='obsidian_randomizer_v3';
 
@@ -390,24 +405,50 @@ function resizeCanvas(){
   canvas.width=W*DPR;canvas.height=H*DPR;canvas.style.width=W+'px';canvas.style.height=H+'px';
   ctx.setTransform(DPR,0,0,DPR,0,0);generateSpikes();
 }
+
+/* ШИПЫ: основания далеко за экраном с запасом, длинные, не обрываются */
 function generateSpikes(){
-  state.spikes=[];const count=26;
+  state.spikes=[];
+  const cx=W*0.5,cy=H*0.44;
+  const count=36;
   for(let i=0;i<count;i++){
-    const t=i/(count-1),x=W*(-0.05+t*0.75),baseY=H*(1.05-t*0.35);
-    const angle=-0.55+t*0.35+(Math.random()-0.5)*0.12;
-    const len=(140+Math.random()*240)*(H/900+0.4),width=18+Math.random()*34;
-    state.spikes.push({x,y:baseY,angle,len,width,phase:Math.random()*Math.PI*2});
+    const t=i/(count-1);
+    let bx,by;
+    if(t<0.38){
+      // Левый борт (снизу вверх по левой стороне), база далеко за левым краем
+      const q=t/0.38;
+      bx=-W*(0.16+Math.random()*0.14);
+      by=H*(1.16-q*0.72+Math.random()*0.06);
+    }else{
+      // Нижний борт (слева направо), база далеко за нижним краем
+      const q=(t-0.38)/0.62;
+      bx=W*(-0.18+q*1.36);
+      by=H*(1.14+Math.random()*0.18);
+    }
+    const dirX=cx-bx,dirY=cy-by;
+    // Угол поворота для вектора (0,-len), чтобы он смотрел в сторону ядра
+    const targetAng=Math.atan2(dirX,-dirY);
+    const dist=Math.hypot(dirX,dirY);
+    const len=dist*(0.58+Math.random()*0.32)+220;
+    const width=42+Math.random()*72;
+    const angle=targetAng+(Math.random()-0.5)*0.12;
+    state.spikes.push({x:bx,y:by,angle,len,width,phase:Math.random()*Math.PI*2});
   }
+
   state.floatShards=[];
   for(let i=0;i<28;i++)state.floatShards.push({
     x:W*(0.3+Math.random()*0.65),y:H*Math.random(),size:6+Math.random()*14,
     speed:20+Math.random()*45,angle:Math.random()*Math.PI*2,rot:(Math.random()-0.5)*2
   });
 }
+
 function getCorePos(){return{x:W*0.5,y:H*0.44}}
 
 function drawBackground(time,dt){
   const th=THEMES[state.theme],{x:cx,y:cy}=getCorePos();
+  const R=Math.min(W,H)*0.31;
+  const sizeScale=Math.max(1,Math.min(3,Math.min(W,H)/380));
+
   ctx.save();
   if(state.shakeAmount>0.01){
     ctx.translate((Math.random()-0.5)*state.shakeAmount,(Math.random()-0.5)*state.shakeAmount);
@@ -424,58 +465,103 @@ function drawBackground(time,dt){
       const a0=(s/segs)*Math.PI*2+time*0.04,a1=((s+1)/segs)*Math.PI*2+time*0.04;
       ctx.beginPath();ctx.arc(cx,cy,rad,a0,a1);
       ctx.arc(cx,cy,rad-(ringRadius/numRings)*0.72,a1,a0,true);ctx.closePath();
-      const lum=0.07+(r/numRings)*0.06+(state.beamBoost*0.05);
+      const lum=0.07+(r/numRings)*0.06+(state.beamBoost*0.07);
       ctx.fillStyle=`rgba(255,255,255,${lum*(0.7+0.3*Math.sin(s+time))})`;ctx.fill();
     }
   }
 
+  /* Луч и усиленное свечение (масштабируется под экран) */
   ctx.save();ctx.globalCompositeOperation='lighter';
-  const beamStartX=W*0.78,beamStartY=-H*0.15;
-  const beamWidth=(90+state.beamBoost*65)*(W/500);
-  const pulse=1+Math.sin(time*3.5)*0.06+state.beamBoost*0.12;
+  const beamStartX=W*0.78,beamStartY=-H*0.18;
+  const beamWidth=(95+state.beamBoost*85)*Math.max(0.9,Math.min(2.2,W/780));
+  const pulse=1+Math.sin(time*3.5)*0.06+state.beamBoost*0.16;
   const gradBeam=ctx.createLinearGradient(beamStartX,beamStartY,cx,cy);
-  gradBeam.addColorStop(0,th.beamCore);gradBeam.addColorStop(0.55,th.beamGlow);gradBeam.addColorStop(1,th.beamCore);
+  gradBeam.addColorStop(0,th.beamCore);
+  gradBeam.addColorStop(0.55,th.beamGlow);
+  gradBeam.addColorStop(1,th.beamCore);
 
-  ctx.filter=`blur(${18+state.beamBoost*16}px)`;
-  ctx.fillStyle=gradBeam;ctx.globalAlpha=0.55*pulse;
-  ctx.beginPath();ctx.moveTo(beamStartX-beamWidth*0.65,beamStartY);
+  ctx.filter=`blur(${18+state.beamBoost*22}px)`;
+  ctx.fillStyle=gradBeam;
+  ctx.globalAlpha=Math.min(1,0.6*pulse+state.beamBoost*0.22);
+  ctx.beginPath();
+  ctx.moveTo(beamStartX-beamWidth*0.65,beamStartY);
   ctx.lineTo(beamStartX+beamWidth*0.85,beamStartY);
-  ctx.lineTo(cx+beamWidth*0.35,cy);ctx.lineTo(cx-beamWidth*0.35,cy);
+  ctx.lineTo(cx+beamWidth*0.35,cy);
+  ctx.lineTo(cx-beamWidth*0.35,cy);
   ctx.closePath();ctx.fill();
 
-  ctx.filter='none';ctx.globalAlpha=0.92;ctx.fillStyle=th.beamCore;
-  ctx.beginPath();ctx.moveTo(beamStartX-beamWidth*0.22,beamStartY);
+  ctx.filter='none';ctx.globalAlpha=Math.min(1,0.94+state.beamBoost*0.06);
+  ctx.fillStyle=th.beamCore;
+  ctx.beginPath();
+  ctx.moveTo(beamStartX-beamWidth*0.22,beamStartY);
   ctx.lineTo(beamStartX+beamWidth*0.26,beamStartY);
-  ctx.lineTo(cx+beamWidth*0.1,cy);ctx.lineTo(cx-beamWidth*0.1,cy);
+  ctx.lineTo(cx+beamWidth*0.1,cy);
+  ctx.lineTo(cx-beamWidth*0.1,cy);
   ctx.closePath();ctx.fill();
 
-  const bloomR=(110+state.beamBoost*70)*pulse;
+  /* Большой блум в точке падения луча — теперь пропорционален радиусу колеса */
+  const bloomR=R*(0.58+state.beamBoost*0.75)*pulse;
   const bloom=ctx.createRadialGradient(cx,cy,2,cx,cy,bloomR);
-  bloom.addColorStop(0,'rgba(255,255,255,0.95)');
-  bloom.addColorStop(0.35,th.beamGlow);
+  bloom.addColorStop(0,'rgba(255,255,255,1)');
+  bloom.addColorStop(0.28,th.beamGlow);
+  bloom.addColorStop(0.62,th.beamGlow);
   bloom.addColorStop(1,'rgba(255,255,255,0)');
-  ctx.fillStyle=bloom;ctx.beginPath();ctx.arc(cx,cy,bloomR,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=bloom;
+  ctx.globalAlpha=Math.min(1,0.75+state.beamBoost*0.25);
+  ctx.beginPath();ctx.arc(cx,cy,bloomR,0,Math.PI*2);ctx.fill();
+
+  /* Энергетический ореол вокруг колеса во время прокрутки */
+  if(state.beamBoost>0.05){
+    const haloR=R*(1.22+state.beamBoost*0.38);
+    const halo=ctx.createRadialGradient(cx,cy,R*0.15,cx,cy,haloR);
+    halo.addColorStop(0,'rgba(255,255,255,0)');
+    halo.addColorStop(0.55,th.beamGlow);
+    halo.addColorStop(0.8,th.beamGlow);
+    halo.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=halo;
+    ctx.globalAlpha=Math.min(1,state.beamBoost*0.8);
+    ctx.beginPath();ctx.arc(cx,cy,haloR,0,Math.PI*2);ctx.fill();
+  }
   ctx.restore();
 
+  /* Тёмная обсидиановая масса внизу и слева, чтобы шипы не висели в воздухе */
+  const bottomMass=ctx.createLinearGradient(0,H*0.55,0,H);
+  bottomMass.addColorStop(0,'rgba(4,5,9,0)');
+  bottomMass.addColorStop(1,'rgba(4,5,9,0.96)');
+  ctx.fillStyle=bottomMass;
+  ctx.fillRect(0,H*0.55,W,H*0.45);
+
+  const leftMass=ctx.createLinearGradient(0,0,W*0.28,0);
+  leftMass.addColorStop(0,'rgba(4,5,9,0.85)');
+  leftMass.addColorStop(1,'rgba(4,5,9,0)');
+  ctx.fillStyle=leftMass;
+  ctx.fillRect(0,0,W*0.28,H);
+
+  /* Летящие осколки */
   for(const sh of state.floatShards){
     sh.y+=(sh.speed*(0.4+state.beamBoost*1.5))*dt;
     sh.angle+=sh.rot*dt;
     if(sh.y>H+30){sh.y=-30;sh.x=W*(0.3+Math.random()*0.65)}
     ctx.save();ctx.translate(sh.x,sh.y);ctx.rotate(sh.angle);
-    ctx.fillStyle=th.spike;ctx.strokeStyle=th.spikeEdge;ctx.lineWidth=0.8;
+    ctx.fillStyle=th.spike;ctx.strokeStyle=th.spikeEdge;ctx.lineWidth=0.9;
     ctx.beginPath();ctx.moveTo(0,-sh.size);
     ctx.lineTo(sh.size*0.6,sh.size*0.7);
     ctx.lineTo(-sh.size*0.6,sh.size*0.7);
     ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
   }
 
+  /* Шипы: длинные, из-за экрана */
   for(const sp of state.spikes){
-    const vib=Math.sin(time*12+sp.phase)*state.beamBoost*1.6;
-    ctx.save();ctx.translate(sp.x,sp.y);ctx.rotate(sp.angle+vib*0.004);
+    const vib=Math.sin(time*12+sp.phase)*state.beamBoost*2.2;
+    ctx.save();ctx.translate(sp.x,sp.y);ctx.rotate(sp.angle+vib*0.005);
     ctx.beginPath();ctx.moveTo(-sp.width*0.5,0);ctx.lineTo(0,-sp.len);ctx.lineTo(sp.width*0.5,0);
-    ctx.closePath();ctx.fillStyle=th.spike;ctx.fill();
-    ctx.strokeStyle=th.spikeEdge;ctx.globalAlpha=0.55+state.beamBoost*0.4;
-    ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(0,-sp.len);ctx.lineTo(sp.width*0.5,0);ctx.stroke();
+    ctx.closePath();
+    ctx.fillStyle=th.spike;ctx.fill();
+    ctx.strokeStyle=th.spikeEdge;
+    ctx.globalAlpha=0.5+state.beamBoost*0.45;
+    ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.moveTo(0,-sp.len);ctx.lineTo(sp.width*0.5,0);ctx.stroke();
+    ctx.globalAlpha=1;
     ctx.restore();
   }
 
@@ -501,7 +587,6 @@ function parseInputItems(raw){
     items=items[0].split(',').map(s=>s.trim()).filter(Boolean);
   return items;
 }
-
 function getPendingFromInputs(){
   const extra=[];
   document.querySelectorAll('.pool-textarea').forEach(inp=>{
@@ -511,7 +596,6 @@ function getPendingFromInputs(){
   });
   return extra;
 }
-
 function syncWheelWithPreview(){
   if(state.spinning)return;
   const extra=getPendingFromInputs();
@@ -528,7 +612,6 @@ function syncWheelWithPreview(){
     state.wheelWinnerIdx=0;
   }
 }
-
 function prepareWheelSectors(winner){
   const pool=state.activePool;
   if(pool.length===0){
@@ -565,10 +648,13 @@ function prepareWheelSectors(winner){
 function drawWheel(){
   const th=THEMES[state.theme],{x:cx,y:cy}=getCorePos();
   const R=Math.min(W,H)*0.31,innerR=R*0.18;
+  const glowScale=Math.max(1,Math.min(3.2,R/140));
+
   ctx.save();ctx.translate(cx,cy);
   ctx.beginPath();ctx.arc(0,0,R+14,0,Math.PI*2);
   ctx.fillStyle='rgba(6,7,12,0.92)';ctx.fill();
   ctx.lineWidth=2;ctx.strokeStyle=th.spikeEdge;ctx.globalAlpha=0.6;ctx.stroke();ctx.globalAlpha=1;
+
   ctx.rotate(state.wheelAngle);
   let sectors=state.wheelSectors;
   if(!sectors.length){sectors=Array(12).fill('—');state.wheelSectors=sectors}
@@ -586,15 +672,53 @@ function drawWheel(){
     if(text.length>maxChars)text=text.slice(0,maxChars-1)+'…';
     ctx.fillText(text,R-14,0);ctx.restore();
   }
+
+  /* Втулка с усиленным свечением на ПК */
   ctx.beginPath();ctx.arc(0,0,innerR+8,0,Math.PI*2);
-  ctx.fillStyle='#05060a';ctx.fill();ctx.strokeStyle=th.accent;ctx.lineWidth=2;ctx.stroke();
-  ctx.beginPath();ctx.arc(0,0,innerR*0.55,0,Math.PI*2);
-  ctx.fillStyle='#fff';ctx.shadowColor=th.accent;ctx.shadowBlur=20+state.beamBoost*25;ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle='#05060a';ctx.fill();
+  ctx.strokeStyle=th.accent;ctx.lineWidth=2.5;
+  ctx.shadowColor=th.accent;
+  ctx.shadowBlur=(16+state.beamBoost*38)*glowScale;
+  ctx.stroke();
+  ctx.shadowBlur=0;
+
+  ctx.beginPath();ctx.arc(0,0,innerR*0.58,0,Math.PI*2);
+  const coreGrad=ctx.createRadialGradient(0,0,1,0,0,innerR*0.65);
+  coreGrad.addColorStop(0,'#ffffff');
+  coreGrad.addColorStop(0.6,'#ffffff');
+  coreGrad.addColorStop(1,th.accent);
+  ctx.fillStyle=coreGrad;
+  ctx.shadowColor=th.accent;
+  ctx.shadowBlur=(26+state.beamBoost*55)*glowScale;
+  ctx.fill();
+  ctx.shadowBlur=0;
   ctx.restore();
 
+  /* Мощное свечение обода и втулки во время прокрутки (видно и на ПК) */
+  if(state.beamBoost>0.05){
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.globalCompositeOperation='lighter';
+    ctx.globalAlpha=Math.min(1,state.beamBoost*0.95);
+    ctx.strokeStyle=th.accent;
+    ctx.lineWidth=3.5+state.beamBoost*9;
+    ctx.shadowColor=th.accent;
+    ctx.shadowBlur=42*glowScale*state.beamBoost;
+    ctx.beginPath();ctx.arc(0,0,R+14,0,Math.PI*2);ctx.stroke();
+
+    ctx.strokeStyle=th.accent2;
+    ctx.lineWidth=3;
+    ctx.shadowColor=th.accent2;
+    ctx.shadowBlur=34*glowScale*state.beamBoost;
+    ctx.beginPath();ctx.arc(0,0,innerR+8,0,Math.PI*2);ctx.stroke();
+    ctx.restore();
+  }
+
+  /* Стрелка сверху */
   ctx.save();ctx.translate(cx,cy-R-10);
   ctx.beginPath();ctx.moveTo(0,28);ctx.lineTo(-16,-14);ctx.lineTo(16,-14);ctx.closePath();
-  ctx.fillStyle=th.accent2;ctx.shadowColor=th.accent;ctx.shadowBlur=18;ctx.fill();ctx.restore();
+  ctx.fillStyle=th.accent2;ctx.shadowColor=th.accent;
+  ctx.shadowBlur=(18+state.beamBoost*26)*glowScale;ctx.fill();ctx.restore();
 
   const hasItems=state.wheelSectors.some(s=>s&&s!=='—');
   if(!hasItems&&!state.spinning){
@@ -639,7 +763,6 @@ function getSpeedFactor(elapsed,curve){
 function spin(){
   if(state.spinning)return;
 
-  // Если в поле ввода есть текст — автоматически добавляем его в пул перед запуском
   const pending=getPendingFromInputs();
   if(pending.length>0){
     for(const it of pending){
@@ -683,8 +806,8 @@ function spin(){
 }
 
 function finishSpin(){
-  state.spinning=false;state.beamBoost=1.2;
-  if(state.settings.shake)state.shakeAmount=14;
+  state.spinning=false;state.beamBoost=1.35;
+  if(state.settings.shake)state.shakeAmount=15;
   document.getElementById('spinBtn').disabled=false;
   stopHum();playWinSound();
   if(navigator.vibrate){try{navigator.vibrate([30,40,80])}catch(e){}}
@@ -719,12 +842,14 @@ let lastTime=performance.now();
 function loop(now){
   const dt=Math.min(0.05,(now-lastTime)/1000);
   lastTime=now;const time=now/1000;
-  if(!state.spinning&&state.beamBoost>0)state.beamBoost=Math.max(0,state.beamBoost-dt*1.8);
+  if(!state.spinning&&state.beamBoost>0)state.beamBoost=Math.max(0,state.beamBoost-dt*1.5);
 
   if(state.spinning){
     const elapsed=now-state.spinStart,curve=buildProgressCurve();
     const p=evalProgress(elapsed,curve),speed=getSpeedFactor(elapsed,curve);
-    state.progress=p;state.beamBoost=0.25+speed*0.9;updateHum(speed);
+    state.progress=p;
+    state.beamBoost=0.35+speed*1.05;
+    updateHum(speed);
     if(speed>0.04&&Math.random()<speed*0.75)playTick(speed);
 
     state.wheelAngle=state.wheelStartAngle+(state.wheelTargetAngle-state.wheelStartAngle)*p;
@@ -925,7 +1050,6 @@ function initEvents(){
     document.getElementById('valVol').textContent=e.target.value+'%';saveState();
   });
 
-  // Live-обновление колеса при вводе в любое поле списка
   document.querySelectorAll('.pool-textarea').forEach(inp=>{
     inp.addEventListener('input',()=>syncWheelWithPreview());
   });
